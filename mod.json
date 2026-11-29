@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Processes",
+  "overlay": { "width": 1, "height": 1 },
+  "palette": [
+    { "title": "Processes", "command": "mod.open", "args": { "name": "procs" }, "words": "run commands presets procs solo dev server" }
+  ]
+}

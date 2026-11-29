@@ -1,0 +1,76 @@
+# procs: preset commands for Herdr
+
+A [Herdr](https://herdr.dev) app mod that keeps a project's commands (dev servers, watchers,
+log tails, setup scripts) in a file and runs them from a **Processes** tab: the list on the
+left, one terminal pane per running command on the right.
+
+It uses its own config format and is not compatible with Solo's `solo.yml`.
+
+## Install
+
+```sh
+git clone git@github.com:leocello/herdr-procs.git ~/.config/herdr-app/mods/procs
+herdr-app check ~/.config/herdr-app/mods/procs
+```
+
+Herdr loads mods on the fly. Open it from the command palette (Ctrl+Shift+P) → **Processes**.
+That selects the space's "Processes" tab, or creates it if there isn't one.
+
+## Config: `.herdr/procs.json`
+
+The mod looks for `.herdr/procs.json` in the space's folder, then in each folder above it.
+The ✎ button in the list creates the file from a template if needed, and opens it in
+`$VISUAL` / `$EDITOR`. Changes are picked up within a few seconds.
+
+```json
+{
+  "processes": [
+    { "name": "Setup", "command": "./setup.sh" },
+    {
+      "group": "App",
+      "dir": "app",
+      "env": { "NODE_ENV": "development" },
+      "processes": [
+        { "name": "Dev server", "command": "npm run dev", "autostart": true, "autorestart": true },
+        { "name": "Tests (watch)", "command": "npm test -- --watch" }
+      ]
+    }
+  ]
+}
+```
+
+Commands:
+
+| Field | |
+|---|---|
+| `name` | Shown in the list and as the pane's name. Unique within its folder. |
+| `command` | Run through your shell, so aliases and `.zshrc` PATH setup (mise, nvm…) work. |
+| `dir` | Where it runs, relative to the folder that holds `.herdr/`. Absolute and `~` paths work too. Default `.`. |
+| `env` | Extra environment variables. |
+| `autostart` | Start when the Processes tab first loads the config. |
+| `autorestart` | Start again after it exits (1 s delay). It gives up after 5 exits in a minute. |
+
+Folders are entries with `group` and their own `processes` list, nested as deep as you like:
+
+- A folder's `dir` applies to what's inside it. A command's relative `dir` is relative to its folder's `dir`.
+- A folder's `env` is merged into its commands' `env`.
+- A folder's `autostart` and `autorestart` apply to its commands, unless a command sets its own.
+- `collapsed: true` starts the folder closed.
+- Each folder row shows how many of its commands are running, and has start-all and stop-all buttons.
+
+## Behaviour
+
+- **Start** opens a pane for the command. The first one opens to the right of the list, the rest stack below it.
+- **Stop** sends Ctrl-C. Pressing it again while the command is stopping kills the terminal.
+- **Restart** stops the command and runs it again in the same pane.
+- After a command exits, its pane stays open with the output: Enter runs it again, Ctrl-D closes the pane.
+- Each command's terminal is labelled `herdr.proc=<folder path / name>` and `herdr.proc.state=running|exited:<code>`.
+  That's how the list finds running commands again.
+- `autostart` and `autorestart` only work while the Herdr window is open.
+
+## Limits
+
+- Renaming or moving a command (or a folder around it) while it runs disconnects it from the list.
+  It keeps running in its pane, so close that pane by hand.
+- Only tested in spaces on this computer. The config is read from the space's machine, but
+  spaces on other machines (`hc machine`) haven't been tried.
