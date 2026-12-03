@@ -55,10 +55,11 @@ if ! cd "$HERDR_PROC_DIR" 2>/dev/null; then
   printf '\033[31mprocs: no such folder: %s\033[0m\n' "$HERDR_PROC_DIR"
   read _; exit 1
 fi
+case "$PWD" in "$HOME") W="~";; "$HOME"/*) W="~${'$'}{PWD#"$HOME"}";; *) W=$PWD;; esac
 case "${'$'}{SHELL##*/}" in fish) set -- -i -c;; bash|zsh|ksh) set -- -i +m -c;; *) set -- -c;; esac
 while :; do
   L herdr.proc.state=running
-  printf '\033[2m%s $ %s\033[0m\n' "$PWD" "$HERDR_PROC_CMD"
+  printf '\033[2m%s $ %s\033[0m\n' "$W" "$HERDR_PROC_CMD"
   "${'$'}{SHELL:-sh}" "$@" "$HERDR_PROC_CMD"
   c=$?
   L "herdr.proc.state=exited:$c"
