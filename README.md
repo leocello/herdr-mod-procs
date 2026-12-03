@@ -8,13 +8,37 @@ It uses its own config format and is not compatible with Solo's `solo.yml`.
 
 ## Install
 
+Clone the repo anywhere, then link its `mods/procs` folder into Herdr's mods folder:
+
 ```sh
-git clone git@github.com:leocello/herdr-procs.git ~/.config/herdr-app/mods/procs
+git clone https://github.com/leocello/herdr-mod-procs.git ~/Projects/herdr-mods/herdr-mod-procs
+ln -s ~/Projects/herdr-mods/herdr-mod-procs/mods/procs ~/.config/herdr-app/mods/procs
 herdr-app check ~/.config/herdr-app/mods/procs
 ```
 
-Herdr loads mods on the fly. Open it from the command palette (Ctrl+Shift+P) → **Processes**.
+Herdr loads mods on the fly, and follows the link. Open it from the command palette
+(Ctrl+Shift+P) → **Processes**.
 That selects the space's "Processes" tab, or creates it if there isn't one.
+
+You can also copy `mods/procs` into `~/.config/herdr-app/mods/` instead of linking it, but then
+`git pull` won't update it.
+
+### Update
+
+```sh
+git -C ~/Projects/herdr-mods/herdr-mod-procs pull
+```
+
+Herdr picks up the change by itself; reopen the mod if it was open.
+
+### Moving from the old `herdr-procs` repo
+
+That repo was cloned straight into `~/.config/herdr-app/mods/procs`. Move it out of the way
+(or delete it), then install as above:
+
+```sh
+mv ~/.config/herdr-app/mods/procs ~/herdr-procs-old
+```
 
 ## Config: `.herdr/procs.json`
 
