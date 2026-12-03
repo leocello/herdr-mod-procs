@@ -1,7 +1,8 @@
 // Processes: preset commands per project, like Solo's process list.
 //
-// A project lists its commands in `.herdr/procs.json` (found in the space's folder or any
-// folder above it). Opening "Processes" (palette, or `mod.open:procs` on a key) shows, for the
+// A project lists its commands in `.herdr/procs.json`, in the space's own folder or else at the
+// root of the git repo it's in (the nearest repo only, so a repo nested in another never shows
+// the outer one's list). Other folders above aren't searched: without a file the list is empty. Opening "Processes" (palette, or `mod.open:procs` on a key) shows, for the
 // current space, a tab with this list on the left and one terminal pane per started command.
 //
 // Each command runs inside a small sh wrapper that labels its own terminal
@@ -10,7 +11,7 @@
 // Stop presses Ctrl-C; Restart is Stop then Enter, so a command keeps its pane.
 //
 // Commands can be grouped: an entry with "group" and its own "processes" is a folder (nested
-// as deep as wanted). A folder's dir, env, autostart and autorestart apply to what's inside.
+// as deep as wanted), closed until the person opens it. A folder's dir, env, autostart and autorestart apply to what's inside.
 // A command's id is its folder path and name ("Docker / Up"); terminals are labelled with it.
 
 import { View, div, svg } from "gpui-kit";
@@ -34,7 +35,6 @@ const TEMPLATE = `{
     {
       "group": "Docker",
       "dir": ".",
-      "collapsed": false,
       "processes": [
         { "name": "Up", "command": "docker compose up" },
         { "name": "Logs", "command": "docker compose logs -f" }
@@ -67,10 +67,6 @@ while :; do
 done`;
 
 const localId = (id) => (id ?? "").split("/").pop();
-const parent = (dir) => {
-  const i = dir.replace(/\/+$/, "").lastIndexOf("/");
-  return i <= 0 ? "/" : dir.slice(0, i);
-};
 const join = (base, rel) => {
   if (!rel || rel === ".") return base;
   if (rel.startsWith("/") || rel.startsWith("~")) return rel;
@@ -118,7 +114,7 @@ function parseConfig(text) {
           autostart: typeof p.autostart === "boolean" ? p.autostart : inherit.autostart,
           autorestart: typeof p.autorestart === "boolean" ? p.autorestart : inherit.autorestart,
         };
-        nodes.push({ kind: "group", id, name, depth, collapsed: p.collapsed === true, children: walk(p.processes, [...path, name], ctx, depth + 1) });
+        nodes.push({ kind: "group", id, name, depth, collapsed: p.collapsed !== false, children: walk(p.processes, [...path, name], ctx, depth + 1) });
         continue;
       }
       const name = typeof p?.name === "string" ? p.name.trim() : "";
@@ -203,7 +199,8 @@ export default class Procs extends View {
     return panes().find((p) => p.mod === "procs" && tabIds.has(p.tab)) ?? null;
   }
 
-  // Looks for .herdr/procs.json from the space's folder up to /.
+  // Reads .herdr/procs.json in the space's own folder, else at the root of the git repo the
+  // folder is in (the nearest one only). Other folders above it don't count.
   load(cx) {
     const space = this.space();
     if (!space || this.loading) return;
@@ -211,18 +208,17 @@ export default class Procs extends View {
     cx.spawn(async (cx) => {
       try {
         const on = space.machine;
-        let start = space.folder || (on ? "" : home());
+        const start = space.folder || (on ? "" : home());
         let found = null;
-        if (this.config?.path && this.loadedFor === space.id && start.startsWith(this.config.root)) {
-          const text = await readTextFile(this.config.path, { on });
-          if (text != null) found = { path: this.config.path, root: this.config.root, text };
-        }
-        for (let dir = start, n = 0; !found && dir && n < 24; n++) {
+        const look = async (dir) => {
           const path = `${dir.replace(/\/+$/, "")}/${CONFIG}`;
           const text = await readTextFile(path, { on });
           if (text != null) found = { path, root: dir, text };
-          if (dir === "/") break;
-          dir = parent(dir);
+        };
+        if (start) await look(start);
+        if (!found && start) {
+          const top = await this.gitRoot(start, on);
+          if (top && top !== start.replace(/\/+$/, "")) await look(top);
         }
         const next = found ? { path: found.path, root: found.root, ...parseConfig(found.text) } : { path: null, root: start, tree: [], procs: [], error: null };
         // A broken save keeps the last good list, so running commands stay reachable.
@@ -243,6 +239,22 @@ export default class Procs extends View {
         this.loading = false;
       }
     });
+  }
+
+  // The nearest git repo (or submodule) holding dir, or null: a repo nested inside another
+  // repo stops there and never reaches the outer one. Asked once per folder.
+  async gitRoot(dir, on) {
+    this.gitRoots ??= new Map();
+    const key = `${on ?? ""}|${dir}`;
+    if (!this.gitRoots.has(key)) {
+      let top = null;
+      try {
+        const r = await exec("git", ["-C", dir, "rev-parse", "--show-toplevel"], { on, timeout: 5000 });
+        if (r.code === 0 && r.stdout.trim()) top = r.stdout.trim().replace(/\/+$/, "");
+      } catch {}
+      this.gitRoots.set(key, top);
+    }
+    return this.gitRoots.get(key);
   }
 
   term(space, id) {
@@ -549,7 +561,7 @@ export default class Procs extends View {
 
     if (!cfg.path) {
       return root.child(header).child(v_flex().p(12).gap(10).text_size(12)
-        .child(div().text_color(t.muted).child(`No ${CONFIG} in ${tilde(cfg.root || space.folder)} or above.`))
+        .child(div().text_color(t.muted).child(`No processes for ${tilde(cfg.root || space.folder)} yet. Create ${CONFIG} to add some.`))
         .child(div()
           .id("create")
           .px(10).py(6).rounded(6).bg(t.solid).text_color(t.solid_foreground).flex_none()

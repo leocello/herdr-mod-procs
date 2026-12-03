@@ -18,7 +18,10 @@ That selects the space's "Processes" tab, or creates it if there isn't one.
 
 ## Config: `.herdr/procs.json`
 
-The mod looks for `.herdr/procs.json` in the space's folder, then in each folder above it.
+The mod reads `.herdr/procs.json` in the space's own folder. If there isn't one and the folder
+is inside a git repo, it reads the one at that repo's root instead. Only the nearest repo counts:
+a repo nested inside another repo never shows the outer repo's commands. No other folders above
+are searched, so a space without a file shows an empty list with a button to create one.
 The ✎ button in the list creates the file from a template if needed, and opens it in
 `$VISUAL` / `$EDITOR`. Changes are picked up within a few seconds.
 
@@ -55,7 +58,8 @@ Folders are entries with `group` and their own `processes` list, nested as deep 
 - A folder's `dir` applies to what's inside it. A command's relative `dir` is relative to its folder's `dir`.
 - A folder's `env` is merged into its commands' `env`.
 - A folder's `autostart` and `autorestart` apply to its commands, unless a command sets its own.
-- `collapsed: true` starts the folder closed.
+- Folders start closed; click one to open it. The list remembers what you opened or closed.
+  `collapsed: false` starts a folder open.
 - Each folder row shows how many of its commands are running, and has start-all and stop-all buttons.
 
 ## Behaviour
