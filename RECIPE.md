@@ -2,7 +2,7 @@
 
 A project's everyday commands (dev servers, watchers, log tails, setup scripts) kept in a
 `.herdr/procs.json` file and run from a **Processes** tab: the list of commands on the left,
-grouped in folders, and one terminal pane per started command stacked on the right. Each row
+grouped in folders, and one terminal pane per started command on the right. Each row
 shows whether its command is running, starting, stopping or has exited, and starts, stops or
 restarts it in place.
 
@@ -53,9 +53,12 @@ restarts it in place.
 - **Opening:** "Processes" in the palette selects the space's Processes tab, or makes one
   named "Processes".
 - **Click a command row:** focuses its pane, or starts it if it has none.
-- **▶ Start:** the first command opens a pane to the right of the list, each next one opens
-  below the last command pane, so they stack in order. Once the first one is there, the list
-  is given back its 320px width. A command that exited runs again in its own pane (Enter).
+- **▶ Start:** the first command opens a pane to the right of the list. Each next one splits
+  the biggest command pane (by its terminal's cells) along its longer side: to the right when
+  its columns are more than twice its rows (a cell is about twice as tall as wide), else
+  below. On a wide screen four commands make a 2×2 grid. If no size can be read, it opens
+  below the last command pane. Once the first one is there, the list is given back its 320px
+  width. A command that exited runs again in its own pane (Enter).
 - **■ Stop:** sends Ctrl-C. Pressed again while stopping, it kills the terminal.
 - **↻ Restart:** Ctrl-C, then Enter once it has exited, so the pane is reused. On a command that
   isn't running, it starts it.
@@ -107,6 +110,8 @@ restarts it in place.
 - `herdr`: `spaces()`, `panes()`, `terminals()`, `run`, `hc`, `exec`, `readTextFile`, `theme`,
   `props`, `closeOverlay`, `checking`, `home`, `settings` (zoom), `window` (visible), `notify`,
   plus `localStorage` for folds and `cx.timer.every` (3000ms reload, 700ms sync).
+- Pane sizes: the API has none, so read each command terminal's `cols`/`rows` with
+  `hc get <address> --json`.
 - Commands: `tab.select`, `tab.new`, `pane.split {direction: "right" | "down", pane, argv}`,
   `pane.rename`, `pane.resize {pane, direction: "left", px}`, `pane.focus {terminal}`,
   `terminal.kill`. `hc keys <address> ctrl+c | enter`.
@@ -134,8 +139,8 @@ restarts it in place.
   neither. Fit the list only when this copy made the first command pane (never on a reload or
   restart with panes already there, or every open Processes tab jumps), only in the shown tab,
   and only after a run of starts has finished.
-- Starting several at once in parallel makes the panes split in a random order: start them one
-  after another, and before each wait for the list pane, the last one's labelled terminal and
+- Starting several at once in parallel makes the panes split in a random order (and each
+  split reads the others' sizes): start them one after another, and before each wait for the list pane, the last one's labelled terminal and
   that terminal's pane. Read the space again each time: the one read when the tab was made
   doesn't list the new tab yet, and without the list pane every split lands beside whatever
   has focus, in a row.
@@ -155,11 +160,13 @@ restarts it in place.
 - A space in a subfolder of a git repo shows the repo root's list; a space in a repo nested in
   another repo shows only its own (or the empty message).
 - Folders show closed; clicking opens one; it stays open after closing and reopening the tab.
-- ▶ on two commands gives one pane right of the list and one below it, named after the
-  commands, and the list is 320px wide.
+- ▶ on two commands in a wide window gives one pane right of the list and the second beside
+  it, named after the commands, and the list is 320px wide; in a narrow window the second goes
+  below.
 - ■ on `sleep 100` shows "stopped" and the gray dot; ↻ runs it again in the same pane.
 - A command exiting with 2 shows "exited 2" in red; with `autorestart` it runs again, and
   stops after 5 exits in a minute with a warning.
-- A config with four `autostart` commands, opened in a new tab, stacks them top to bottom in
-  order and narrows the list once they're all there; reloading the mod resizes nothing.
+- A config with four `autostart` commands, opened in a new tab on a wide window, places them as
+  a 2×2 grid in order (1 | 2 on top, 3 | 4 below) and narrows the list once they're all there;
+  reloading the mod resizes nothing.
 - `herdr-app check mods/procs` passes and starts nothing.

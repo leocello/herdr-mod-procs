@@ -364,13 +364,27 @@ export default class Procs extends View {
     const procPanes = me ? panes().filter((x) => x.tab === me.tab && x.terminal && this.isProc(space, x.terminal)) : [];
     const last = procPanes[procPanes.length - 1];
     this.pending.set(p.id, Date.now());
-    if (!last) this.sized = false; // this makes the first command pane: fit the list after
-    if (last) run("pane.split", { direction: "down", pane: last.pane, argv });
-    else if (me) run("pane.split", { direction: "right", pane: me.pane, argv });
-    else run("pane.split", { direction: "right", argv });
+    if (!last) {
+      this.sized = false; // this makes the first command pane: fit the list after
+      if (me) run("pane.split", { direction: "right", pane: me.pane, argv });
+      else run("pane.split", { direction: "right", argv });
+      return;
+    }
+    // Split the biggest command pane along its longer side, like a tiling window manager:
+    // beside it when it's wider than tall, else below. Panes have no size in the API, but
+    // their terminals do, in cells (a cell is about twice as tall as it is wide). If no size
+    // can be read, stack below the last one.
+    const size = (x) => hc(["get", x.terminal, "--json"])
+      .then((r) => { const j = JSON.parse(r.stdout); return j.cols > 0 && j.rows > 0 ? { pane: x.pane, cols: j.cols, rows: j.rows } : null; })
+      .catch(() => null);
+    Promise.all(procPanes.map(size)).then((sizes) => {
+      const big = sizes.filter(Boolean).sort((a, b) => b.cols * b.rows - a.cols * a.rows)[0];
+      if (!big) return run("pane.split", { direction: "down", pane: last.pane, argv });
+      run("pane.split", { direction: big.cols > big.rows * 2 ? "right" : "down", pane: big.pane, argv });
+    });
   }
 
-  // Starts several in turn, each once the last one's pane is there, so they stack in order.
+  // Starts several in turn, each once the last one's pane is there, so they're placed in order.
   startMany(cx, space, list) {
     this.batch = (this.batch ?? 0) + 1;
     cx.spawn(async (cx) => {

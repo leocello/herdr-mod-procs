@@ -88,7 +88,9 @@ Folders are entries with `group` and their own `processes` list, nested as deep 
 
 ## Behaviour
 
-- **Start** opens a pane for the command. The first one opens to the right of the list, the rest stack below it.
+- **Start** opens a pane for the command. The first one opens to the right of the list. Each next one splits
+  the biggest command pane along its longer side: beside it when it's wider than tall, else below it, so a
+  wide screen fills up as a grid instead of thin strips.
 - **Stop** sends Ctrl-C. Pressing it again while the command is stopping kills the terminal.
 - **Restart** stops the command and runs it again in the same pane.
 - After a command exits, its pane stays open with the output: Enter runs it again, Ctrl-D closes the pane.
