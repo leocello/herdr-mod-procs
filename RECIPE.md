@@ -39,8 +39,8 @@ restarts it in place.
 - **No file:** "No processes for `<folder>` yet. Create .herdr/procs.json to add some." and a
   solid button (`solid` / `solid_foreground`, radius 6) "Create .herdr/procs.json".
 - **File with no commands:** "No processes yet. Add some to procs.json." (12px, `dim`).
-- **Command panes:** named after the command's id (`Docker / Up`). Each shows the folder and
-  command first (`~/app $ npm run dev`, dim), then the output. When the command ends:
+- **Command panes:** named after the command's id (`Docker / Up`). Each shows the folder (with
+  `~` for home) and command first (`~/app $ npm run dev`, dim), then the output. When the command ends:
   `[Docker / Up exited with code 0 · Enter: run again · Ctrl-D: close]`.
 
 ## How it behaves
@@ -129,8 +129,16 @@ restarts it in place.
 - `pane.resize` takes px at zoom 1, while `on_size_change` reports window px: divide by
   `settings().zoom`. Resize the first command pane leftwards; the list pane has no border to its
   left to move.
-- Starting several at once in parallel makes the panes split in a random order: wait for each
-  one's labelled terminal before the next.
+- Herdr resizes panes only in a window that's on screen ("that pane isn't on screen"), and
+  sends `on_size_change` only while the window is drawn: a window on a hidden workspace gets
+  neither. Fit the list only when this copy made the first command pane (never on a reload or
+  restart with panes already there, or every open Processes tab jumps), only in the shown tab,
+  and only after a run of starts has finished.
+- Starting several at once in parallel makes the panes split in a random order: start them one
+  after another, and before each wait for the list pane, the last one's labelled terminal and
+  that terminal's pane. Read the space again each time: the one read when the tab was made
+  doesn't list the new tab yet, and without the list pane every split lands beside whatever
+  has focus, in a row.
 - Name the pane once per terminal (`pane.rename`), not on every sync, or it fights renames.
 - Guard every side effect with `checking()`: `herdr-app check` loads the mod once and must not
   start commands or open tabs.
@@ -152,4 +160,6 @@ restarts it in place.
 - ■ on `sleep 100` shows "stopped" and the gray dot; ↻ runs it again in the same pane.
 - A command exiting with 2 shows "exited 2" in red; with `autorestart` it runs again, and
   stops after 5 exits in a minute with a warning.
+- A config with four `autostart` commands, opened in a new tab, stacks them top to bottom in
+  order and narrows the list once they're all there; reloading the mod resizes nothing.
 - `herdr-app check mods/procs` passes and starts nothing.

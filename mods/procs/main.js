@@ -178,7 +178,7 @@ export default class Procs extends View {
     this.folds = {};          // group id -> folded, as the person left it (per config file)
     this.foldsFor = null;
     this.width = 0;
-    this.sized = false;
+    this.sized = true;        // a copy that starts with command panes there leaves their size alone
 
     this.load(cx);
     cx.timer.every(3000, (cx) => {
@@ -196,7 +196,9 @@ export default class Procs extends View {
 
   // This copy's own pane (the list), in this space.
   myPane(space) {
-    const tabIds = new Set(space.tabs.map((t) => t.id));
+    // Read the space again: the one passed in may be from before this tab existed.
+    const now = spaces().find((s) => s.id === space.id) ?? space;
+    const tabIds = new Set(now.tabs.map((t) => t.id));
     return panes().find((p) => p.mod === "procs" && tabIds.has(p.tab)) ?? null;
   }
 
@@ -322,12 +324,19 @@ export default class Procs extends View {
   // Once the first command splits the tab, give the list back its narrow width. The border
   // moves from the command's side (the list pane's own resize has no border to its left).
   // on_size_change reports window px; pane.resize takes px at zoom 1.
+  // Only when this copy made the first command pane (not on a reload with panes already
+  // there), after a run of starts has finished, and with its tab shown: Herdr resizes only
+  // what's on screen, and reports sizes only for a window that's drawn.
   fitList(space) {
     const me = this.myPane(space);
     if (!me) return;
     const first = panes().find((p) => p.tab === me.tab && p.terminal);
-    if (!first) { this.sized = false; return; }
-    if (this.sized || !this.width) return;
+    if (!first) { this.sized = false; this.settled = 0; return; }
+    if (this.batch || this.sized || !this.width) { this.settled = 0; return; }
+    // Let the split be laid out, so the width read is the list's new one.
+    if ((this.settled = (this.settled ?? 0) + 1) < 2) return;
+    const now = spaces().find((s) => s.id === space.id);
+    if (!now?.active || !now.tabs.find((t) => t.id === me.tab)?.active) return;
     this.sized = true;
     const width = this.width / (Number(settings().zoom) || 1);
     if (width > LIST_WIDTH + 60) run("pane.resize", { pane: first.pane, direction: "left", px: Math.round(width - LIST_WIDTH) });
@@ -355,6 +364,7 @@ export default class Procs extends View {
     const procPanes = me ? panes().filter((x) => x.tab === me.tab && x.terminal && this.isProc(space, x.terminal)) : [];
     const last = procPanes[procPanes.length - 1];
     this.pending.set(p.id, Date.now());
+    if (!last) this.sized = false; // this makes the first command pane: fit the list after
     if (last) run("pane.split", { direction: "down", pane: last.pane, argv });
     else if (me) run("pane.split", { direction: "right", pane: me.pane, argv });
     else run("pane.split", { direction: "right", argv });
@@ -362,13 +372,24 @@ export default class Procs extends View {
 
   // Starts several in turn, each once the last one's pane is there, so they stack in order.
   startMany(cx, space, list) {
+    this.batch = (this.batch ?? 0) + 1;
     cx.spawn(async (cx) => {
-      for (const p of list) {
-        if (this.status(space, p).kind !== "stopped" && this.status(space, p).kind !== "exited") continue;
-        const had = this.status(space, p).t;
-        this.start(space, p);
-        if (had) continue; // ran again in its own pane
-        for (let n = 0; n < 40 && !this.term(space, p.id); n++) await cx.sleep(100);
+      try {
+        for (const p of list) {
+          if (this.status(space, p).kind !== "stopped" && this.status(space, p).kind !== "exited") continue;
+          const had = this.status(space, p).t;
+          // Right after the tab is made, the list pane may not be listed yet: wait for it, or
+          // the first split goes beside whatever has focus.
+          for (let n = 0; n < 20 && !this.myPane(space); n++) await cx.sleep(100);
+          this.start(space, p);
+          if (had) continue; // ran again in its own pane
+          let t = null;
+          for (let n = 0; n < 40 && !(t = this.term(space, p.id)); n++) await cx.sleep(100);
+          // The next one splits below this one's pane, so wait until it's listed too.
+          for (let n = 0; t && n < 20 && !panes().some((x) => x.terminal === t.address); n++) await cx.sleep(100);
+        }
+      } finally {
+        this.batch--;
       }
     });
   }
